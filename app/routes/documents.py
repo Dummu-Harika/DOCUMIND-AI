@@ -88,7 +88,7 @@ def upload_document():
 
     try:
 
-        # Save original PDF.
+        # 1. Save original PDF.
         uploaded.save(path)
 
         logging.info("PDF SAVE PATH: %s", path)
@@ -100,16 +100,12 @@ def upload_document():
         if not os.path.isfile(path):
             raise OSError("PDF file was not saved.")
 
-        # Extract pages.
+        # 2. Extract PDF pages.
         pages = current_app.extensions[
             "pdf_service"
         ].extract_pages(path)
 
-        all_text = "\n".join(
-            page["text"] for page in pages
-        ).strip()
-
-        if not all_text:
+        if not any(page["text"] for page in pages):
             return jsonify(
                 error=(
                     "No extractable text was found. "
@@ -117,7 +113,12 @@ def upload_document():
                 )
             ), 422
 
-        # Generate chunks.
+        logging.info(
+            "PDF PAGE COUNT: %s",
+            len(pages)
+        )
+
+        # 3. Generate chunks.
         chunks = current_app.extensions[
             "pdf_service"
         ].chunk_pages(
@@ -133,13 +134,50 @@ def upload_document():
                 error="The PDF did not contain usable text."
             ), 422
 
-        # Generate embeddings.
-        embeddings = current_app.extensions[
-            "embedding_service"
-        ].embed_documents(
-            [chunk["chunk_text"] for chunk in chunks]
+        logging.info(
+            "PDF CHUNK COUNT: %s",
+            len(chunks)
         )
 
+        # 4. Get embedding and vector services.
+        embedding_service = current_app.extensions[
+            "embedding_service"
+        ]
+
+        vector_service = current_app.extensions[
+            "vector_service"
+        ]
+
+        # 5. Generate embeddings and store in batches.
+        batch_size = 8
+
+        for start in range(0, len(chunks), batch_size):
+
+            batch_chunks = chunks[
+                start:start + batch_size
+            ]
+
+            logging.info(
+                "PROCESSING CHUNKS: %s to %s",
+                start + 1,
+                start + len(batch_chunks)
+            )
+
+            batch_embeddings = embedding_service.embed_documents(
+                [
+                    chunk["chunk_text"]
+                    for chunk in batch_chunks
+                ]
+            )
+
+            vector_service.add_chunks(
+                batch_chunks,
+                batch_embeddings
+            )
+
+            del batch_embeddings
+
+        # 6. Prepare document metadata.
         metadata = {
             "document_id": doc_id,
             "filename": safe_name,
@@ -147,25 +185,17 @@ def upload_document():
             "chunk_count": len(chunks)
         }
 
-        # Store in ChromaDB.
-        current_app.extensions[
-            "vector_service"
-        ].add_chunks(
-            chunks,
-            embeddings
-        )
-
-        # Register document.
+        # 7. Register document.
         current_app.extensions[
             "document_registry"
         ].add(metadata)
 
-        # Keep original PDF.
+        # 8. Keep original PDF.
         upload_succeeded = True
 
         logging.info(
-            "PDF RETAINED SUCCESSFULLY: %s",
-            path
+            "PDF INDEXING COMPLETED: %s",
+            safe_name
         )
 
         return jsonify(
@@ -174,6 +204,8 @@ def upload_document():
         ), 201
 
     except PDFProcessingError as exc:
+
+        logging.exception("PDF processing failed")
 
         return jsonify(error=str(exc)), 422
 
@@ -185,6 +217,7 @@ def upload_document():
             current_app.extensions[
                 "vector_service"
             ].delete_document(doc_id)
+
         except Exception:
             logging.exception(
                 "Could not clean up indexed chunks"
@@ -434,7 +467,7 @@ def summarize_document(document_id):
             return jsonify(
                 error=(
                     "No indexed text was found for this PDF. "
-                    "Please upload the document again."
+                    "Please upload this document again."
                 )
             ), 404
 
@@ -525,15 +558,15 @@ def delete_document(document_id):
 
     try:
 
-        # Delete vector chunks.
+        # 1. Delete vector chunks.
         current_app.extensions[
             "vector_service"
         ].delete_document(document_id)
 
-        # Delete metadata.
+        # 2. Delete metadata.
         registry.delete(document_id)
 
-        # Delete original PDF.
+        # 3. Delete original PDF.
         if file_path and os.path.isfile(file_path):
 
             try:
