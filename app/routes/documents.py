@@ -1,4 +1,4 @@
-
+import gc
 import logging
 import os
 
@@ -101,6 +101,7 @@ def upload_document():
             raise OSError("PDF file was not saved.")
 
         # 2. Extract PDF pages.
+        logging.info("EXTRACTING PDF PAGES: %s", safe_name)
         pages = current_app.extensions[
             "pdf_service"
         ].extract_pages(path)
@@ -113,9 +114,11 @@ def upload_document():
                 )
             ), 422
 
+        page_count = len(pages)
+
         logging.info(
             "PDF PAGE COUNT: %s",
-            len(pages)
+            page_count
         )
 
         # 3. Generate chunks.
@@ -129,14 +132,18 @@ def upload_document():
             current_app.config["CHUNK_OVERLAP"]
         )
 
+        del pages
+
         if not chunks:
             return jsonify(
                 error="The PDF did not contain usable text."
             ), 422
 
+        chunk_count = len(chunks)
+
         logging.info(
             "PDF CHUNK COUNT: %s",
-            len(chunks)
+            chunk_count
         )
 
         # 4. Get embedding and vector services.
@@ -151,16 +158,17 @@ def upload_document():
         # 5. Generate embeddings and store in batches.
         batch_size = 8
 
-        for start in range(0, len(chunks), batch_size):
+        for start in range(0, chunk_count, batch_size):
 
             batch_chunks = chunks[
                 start:start + batch_size
             ]
 
             logging.info(
-                "PROCESSING CHUNKS: %s to %s",
+                "PROCESSING CHUNKS: %s to %s of %s",
                 start + 1,
-                start + len(batch_chunks)
+                start + len(batch_chunks),
+                chunk_count
             )
 
             batch_embeddings = embedding_service.embed_documents(
@@ -176,13 +184,17 @@ def upload_document():
             )
 
             del batch_embeddings
+            del batch_chunks
+
+        del chunks
+        gc.collect()
 
         # 6. Prepare document metadata.
         metadata = {
             "document_id": doc_id,
             "filename": safe_name,
-            "page_count": len(pages),
-            "chunk_count": len(chunks)
+            "page_count": page_count,
+            "chunk_count": chunk_count
         }
 
         # 7. Register document.
