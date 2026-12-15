@@ -1,0 +1,13 @@
+.env
+*.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+instance/uploads/
+instance/chroma/
+instance/*.db
+instance/documents.json
+*.log
+.vscode/
+.idea/

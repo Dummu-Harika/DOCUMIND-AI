@@ -1,0 +1,487 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DOCUMIND AI | PDF Intelligence Assistant</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+</head>
+<body>
+
+<nav class="navbar app-navbar">
+    <div class="container-fluid px-4">
+        <a class="navbar-brand" href="/">
+            <span class="brand-icon">✦</span>
+            DOCUMIND <span>AI</span>
+        </a>
+
+        <div class="d-flex align-items-center gap-3">
+            <span class="navbar-caption d-none d-md-inline">
+                PDF Document Intelligence Assistant
+            </span>
+            <button id="theme-toggle" class="theme-toggle" type="button"
+                    aria-label="Toggle dark mode">🌙</button>
+        </div>
+    </div>
+</nav>
+
+<main class="container-fluid app-container">
+
+    <header class="page-heading">
+        <p class="eyebrow">DOCUMENT INTELLIGENCE</p>
+        <h1 id="page-title">Your document workspace.</h1>
+        <p class="page-subtitle" id="page-description">
+            Manage your PDFs, explore insights, and ask questions.
+        </p>
+    </header>
+
+    <nav class="workspace-nav" aria-label="Workspace navigation">
+        <button class="workspace-nav-button active" type="button"
+                data-view="dashboard" aria-current="page">
+            <span>▦</span> Dashboard
+        </button>
+        <button class="workspace-nav-button" type="button" data-view="chat">
+            <span>◉</span> Chat
+        </button>
+        <button class="workspace-nav-button" type="button" data-view="summary">
+            <span>✧</span> Summary
+        </button>
+    </nav>
+
+    <div class="row g-4">
+
+        <!-- SIDEBAR -->
+        <aside class="col-lg-4 col-xl-3">
+            <div class="sidebar-panel">
+
+                <section class="panel-section">
+                    <div class="section-heading">
+                        <div>
+                            <h2>Your documents</h2>
+                            <p>Upload and manage PDF files</p>
+                        </div>
+                        <span class="count-badge" id="doc-count">0</span>
+                    </div>
+
+                    <!-- PDF UPLOAD -->
+                    <div id="drop-zone" class="drop-zone"
+                         role="button" tabindex="0"
+                         aria-label="Select or drop a PDF file">
+
+                        <div class="upload-icon">↑</div>
+                        <h3>Upload a PDF</h3>
+                        <p>Drag and drop your PDF here</p>
+                        <span class="upload-or">OR</span>
+
+                        <button id="browse-pdf" class="browse-button"
+                                type="button">
+                            + Browse PDF
+                        </button>
+
+                        <p class="upload-limit">
+                            PDF files only · Maximum size: 10 MB
+                        </p>
+
+                        <input type="file" id="pdf-file"
+                               accept=".pdf,application/pdf" hidden>
+                    </div>
+
+                    <!-- FILE PREVIEW -->
+                    <div id="upload-preview" class="upload-preview d-none">
+                        <div class="upload-file-icon">PDF</div>
+
+                        <div class="upload-file-details">
+                            <strong id="upload-file-name">document.pdf</strong>
+                            <span id="upload-file-size">0 KB</span>
+                        </div>
+
+                        <button id="remove-upload-file"
+                                class="remove-upload-button"
+                                type="button" aria-label="Remove selected file">
+                            ×
+                        </button>
+
+                        <button id="confirm-upload"
+                                class="confirm-upload-button"
+                                type="button">
+                            Upload PDF
+                        </button>
+                    </div>
+
+                    <!-- PROGRESS -->
+                    <div id="upload-progress-container"
+                         class="upload-progress-container d-none">
+
+                        <div class="upload-progress-heading">
+                            <span id="upload-progress-label">Uploading PDF...</span>
+                            <strong id="upload-progress-percent">0%</strong>
+                        </div>
+
+                        <div id="upload-progress-bar"
+                             class="upload-progress-track"
+                             role="progressbar"
+                             aria-valuemin="0" aria-valuemax="100"
+                             aria-valuenow="0">
+                            <div id="upload-progress-fill"
+                                 class="upload-progress-fill"></div>
+                        </div>
+
+                        <p id="upload-progress-message">
+                            Please wait while your document is uploaded.
+                        </p>
+                    </div>
+
+                    <div id="upload-status" class="alert d-none mt-3"
+                         role="status" aria-live="polite"></div>
+
+                    <button id="upload-another"
+                            class="upload-another-button d-none"
+                            type="button">
+                        + Upload another PDF
+                    </button>
+
+                    <label for="document-select" class="form-label mt-4">
+                        Search scope
+                    </label>
+
+                    <select id="document-select" class="form-select">
+                        <option value="">Search all uploaded documents</option>
+                    </select>
+
+                    <div id="document-list" class="document-list mt-3">
+                        <p class="empty-state">No PDFs uploaded yet.</p>
+                    </div>
+                </section>
+
+                <div class="panel-divider"></div>
+
+                <section class="panel-section history-section">
+                    <div class="section-heading">
+                        <div>
+                            <h2>Chat history</h2>
+                            <p>Continue an earlier conversation</p>
+                        </div>
+                        <button id="new-chat" class="new-chat-button"
+                                type="button">+ New Chat</button>
+                    </div>
+
+                    <div id="conversation-list" class="conversation-list">
+                        <p class="empty-state">No previous conversations.</p>
+                    </div>
+                </section>
+
+            </div>
+        </aside>
+
+        <!-- WORKSPACE -->
+        <section class="col-lg-8 col-xl-9 workspace-content">
+
+            <!-- DASHBOARD -->
+            <section id="dashboard-view" class="workspace-view">
+
+                <div class="dashboard-welcome">
+                    <div>
+                        <p class="eyebrow">YOUR WORKSPACE</p>
+                        <h2>Welcome to DOCUMIND AI</h2>
+                        <p>
+                            Your PDFs, conversations, and AI-powered document
+                            insights — all in one place.
+                        </p>
+                    </div>
+                    <div class="dashboard-welcome-icon">✦</div>
+                </div>
+
+                <div class="row g-3 dashboard-stats">
+                    <div class="col-md-6">
+                        <div class="stat-card">
+                            <div class="stat-icon">▤</div>
+                            <div>
+                                <p>Total documents</p>
+                                <h3 id="dashboard-doc-count">0</h3>
+                                <span>PDFs in your workspace</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="stat-card">
+                            <div class="stat-icon">◷</div>
+                            <div>
+                                <p>Conversations</p>
+                                <h3 id="dashboard-chat-count">0</h3>
+                                <span>Saved chat sessions</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-section">
+                    <div class="dashboard-section-heading">
+                        <div>
+                            <h2>Quick actions</h2>
+                            <p>Choose what you want to do next.</p>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <button class="quick-action-card" type="button"
+                                    data-go-view="chat">
+                                <span class="quick-action-icon">◉</span>
+                                <span class="quick-action-text">
+                                    <strong>Chat with PDFs</strong>
+                                    <small>Ask questions and find answers in your documents.</small>
+                                </span>
+                                <span class="quick-action-arrow">→</span>
+                            </button>
+                        </div>
+
+                        <div class="col-md-6">
+                            <button class="quick-action-card" type="button"
+                                    data-go-view="summary">
+                                <span class="quick-action-icon">✧</span>
+                                <span class="quick-action-text">
+                                    <strong>Generate summary</strong>
+                                    <small>Create concise or detailed PDF summaries.</small>
+                                </span>
+                                <span class="quick-action-arrow">→</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-section">
+                    <div class="dashboard-section-heading">
+                        <div>
+                            <h2>Recent documents</h2>
+                            <p>Your recently available PDF files.</p>
+                        </div>
+                        <button class="text-action" type="button"
+                                data-go-view="chat">Open chat →</button>
+                    </div>
+
+                    <div id="recent-documents" class="recent-documents">
+                        <p class="empty-state">
+                            No documents yet. Upload a PDF to get started.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="dashboard-tip">
+                    <span>💡</span>
+                    <p>
+                        <strong>Tip:</strong> Select a document from the sidebar
+                        to focus your questions on a specific PDF.
+                    </p>
+                </div>
+            </section>
+
+            <!-- CHAT -->
+            <section id="chat-view" class="workspace-view" hidden>
+                <div class="view-heading">
+                    <div>
+                        <p class="eyebrow">AI DOCUMENT ASSISTANT</p>
+                        <h2>Chat with your documents</h2>
+                        <p>Ask questions and receive answers grounded in your PDFs.</p>
+                    </div>
+                </div>
+
+                <div class="chat-panel">
+                  <div class="chat-header">
+    <div>
+        <h2>Document Assistant</h2>
+        <p>
+            <span class="status-dot"></span>
+            Ready to answer your questions
+        </p>
+    </div>
+
+    <button id="clear-chat" class="clear-chat-button"
+            type="button">Clear chat</button>
+</div>
+
+<!-- AI SUGGESTED QUESTIONS -->
+<div id="suggested-questions-section"
+     class="suggested-questions-section"
+     hidden>
+
+    <div class="suggested-questions-heading">
+        <div>
+            <h3>✦ Suggested Questions</h3>
+            <p>Explore your PDF with these AI-generated questions.</p>
+        </div>
+
+        <button id="refresh-suggested-questions"
+                class="refresh-questions-button"
+                type="button"
+                title="Generate new questions">
+            ↻ Refresh
+        </button>
+    </div>
+
+    <div id="suggested-questions"
+         class="suggested-questions-list">
+
+        <p class="suggested-questions-loading">
+            Generating questions...
+        </p>
+
+    </div>
+</div>
+
+                    <div id="messages" class="messages-area" aria-live="polite">
+                        <div class="welcome-message">
+                            <div class="welcome-icon">✦</div>
+                            <h3>Welcome to DOCUMIND AI</h3>
+                            <p>Upload a PDF and ask questions about its content.</p>
+                            <p class="welcome-hint">
+                                Your answers are generated using the uploaded documents.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="chat-input-area">
+                        <form id="chat-form">
+                            <div class="input-wrapper">
+                                <textarea id="question" class="question-input"
+                                          placeholder="Ask a question about your PDF..."
+                                          rows="2" maxlength="4000"
+                                          required></textarea>
+
+                                <button id="send-button" class="send-button"
+                                        type="submit">
+                                    Send <span aria-hidden="true">➤</span>
+                                </button>
+                            </div>
+                        </form>
+
+                        <p class="input-note">
+                            DOCUMIND AI can make mistakes. Verify important
+                            information with your original document.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SUMMARY -->
+            <section id="summary-view" class="workspace-view" hidden>
+                <div class="view-heading">
+                    <div>
+                        <p class="eyebrow">AI DOCUMENT INSIGHTS</p>
+                        <h2>Smart PDF summarization</h2>
+                        <p>Generate summaries and extract important information from your PDFs.</p>
+                    </div>
+                </div>
+
+                
+<div class="summary-controls-card">
+
+    <div class="section-heading">
+        <div>
+            <h2>Generate a summary</h2>
+            <p>Choose a document and the type of summary you need.</p>
+        </div>
+        <span class="summary-control-icon">✧</span>
+    </div>
+
+    <div class="row g-3">
+
+        <div class="col-md-7">
+            <label for="summary-type" class="form-label">
+                Summary type
+            </label>
+
+            <select id="summary-type" class="form-select">
+                <option value="complete">Complete Summary</option>
+                <option value="short">Short Summary</option>
+                <option value="detailed">Detailed Summary</option>
+                <option value="key_points">Key Points</option>
+                <option value="definitions">Important Definitions</option>
+                <option value="topics">Topic-wise Summary</option>
+            </select>
+        </div>
+
+        <div class="col-md-5">
+            <label for="summary-length" class="form-label">
+                Summary length
+            </label>
+
+            <select id="summary-length" class="form-select">
+                <option value="short">Short</option>
+                <option value="medium" selected>Medium</option>
+                <option value="detailed">Detailed</option>
+            </select>
+        </div>
+
+        <div class="col-12">
+            <button id="generate-summary"
+                    class="btn btn-primary w-100"
+                    type="button"
+                    disabled>
+                ✧ Generate Summary
+            </button>
+        </div>
+
+    </div>
+
+    <div class="summary-actions">
+
+        <button id="copy-summary"
+                type="button"
+                disabled>
+            <span>▢</span> Copy Summary
+        </button>
+
+        <button id="download-summary"
+                type="button"
+                disabled>
+            <span>↓</span> Download Summary
+        </button>
+
+    </div>
+
+    <div id="summary-status"
+         class="small mt-3"
+         role="status"
+         aria-live="polite">
+    </div>
+
+</div>
+
+
+                <div id="summary-result" class="summary-result d-none mt-4">
+                    <div class="summary-header">
+                        <div>
+                            <p class="eyebrow">GENERATED DOCUMENT INSIGHTS</p>
+                            <h2 id="summary-title">Document Summary</h2>
+                            <p class="summary-subtitle">
+                                Your generated document summary
+                            </p>
+                        </div>
+                    </div>
+                    <div id="summary-content" class="summary-content"></div>
+                </div>
+
+                <div id="summary-empty-state" class="summary-empty-state">
+                    <div class="welcome-icon">✧</div>
+                    <h3>Your document summary will appear here</h3>
+                    <p>
+                        Select a PDF from the sidebar, choose a summary type,
+                        and click Generate Summary.
+                    </p>
+                </div>
+            </section>
+
+        </section>
+    </div>
+</main>
+
+<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>
