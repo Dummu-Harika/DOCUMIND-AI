@@ -1,4 +1,7 @@
 
+import os
+from threading import Lock
+
 import chromadb
 from chromadb.config import Settings
 
@@ -10,21 +13,45 @@ class VectorServiceError(RuntimeError):
 class VectorService:
 
     def __init__(self, persist_path: str, collection_name="pdf_documents"):
-        try:
-            self.client = chromadb.PersistentClient(
-                path=persist_path,
-                settings=Settings(anonymized_telemetry=False)
-            )
+        self.persist_path = persist_path
+        self.collection_name = collection_name
+        self._lock = Lock()
+        self._client = None
+        self._collection = None
+        self._init_pid = None
 
-            self.collection = self.client.get_or_create_collection(
-                name=collection_name,
-                metadata={"hnsw:space": "cosine"}
-            )
+    def _ensure_initialized(self):
+        current_pid = os.getpid()
+        if self._collection is None or self._init_pid != current_pid:
+            with self._lock:
+                if self._collection is None or self._init_pid != current_pid:
+                    try:
+                        self._client = chromadb.PersistentClient(
+                            path=self.persist_path,
+                            settings=Settings(anonymized_telemetry=False)
+                        )
 
-        except Exception as exc:
-            raise VectorServiceError(
-                "Could not initialize the local ChromaDB database."
-            ) from exc
+                        self._collection = self._client.get_or_create_collection(
+                            name=self.collection_name,
+                            metadata={"hnsw:space": "cosine"}
+                        )
+                        self._init_pid = current_pid
+
+                    except Exception as exc:
+                        raise VectorServiceError(
+                            "Could not initialize the local ChromaDB database."
+                        ) from exc
+
+        return self._collection
+
+    @property
+    def client(self):
+        self._ensure_initialized()
+        return self._client
+
+    @property
+    def collection(self):
+        return self._ensure_initialized()
 
     def add_chunks(self, chunks, embeddings):
         if not chunks:

@@ -178,9 +178,21 @@ def upload_document():
                 ]
             )
 
+            logging.info(
+                "EMBEDDING BATCH %s-%s COMPLETE",
+                start + 1,
+                start + len(batch_chunks)
+            )
+
             vector_service.add_chunks(
                 batch_chunks,
                 batch_embeddings
+            )
+
+            logging.info(
+                "CHROMA UPSERT BATCH %s-%s COMPLETE",
+                start + 1,
+                start + len(batch_chunks)
             )
 
             del batch_embeddings

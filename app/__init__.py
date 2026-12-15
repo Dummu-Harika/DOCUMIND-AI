@@ -1,6 +1,17 @@
 
 import logging
+import os
 from pathlib import Path
+
+# Configure single-thread / passive-wait execution before importing native
+# extensions (chromadb, numpy, onnxruntime, tokenizers).
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+os.environ.setdefault("RAYON_NUM_THREADS", "1")
+os.environ.setdefault("TOKIO_WORKER_THREADS", "1")
 
 from flask import (
     Flask,

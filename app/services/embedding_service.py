@@ -19,6 +19,12 @@ class _ONNXMiniLMEmbedder:
     DIMENSION = 384
 
     def __init__(self):
+        os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
+        os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+        os.environ.setdefault("MKL_NUM_THREADS", "1")
+        os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+
         import numpy as np
         import onnxruntime as ort
         from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
@@ -32,15 +38,18 @@ class _ONNXMiniLMEmbedder:
         model_dir = Path(helper.DOWNLOAD_PATH) / helper.EXTRACTED_FOLDER_NAME
 
         self._tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
+        self._tokenizer.no_padding()
         self._tokenizer.enable_truncation(max_length=256)
-        self._tokenizer.enable_padding()
 
         session_options = ort.SessionOptions()
         session_options.intra_op_num_threads = 1
         session_options.inter_op_num_threads = 1
+        session_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         session_options.enable_cpu_mem_arena = False
         session_options.enable_mem_pattern = False
         session_options.log_severity_level = 3
+        session_options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        session_options.add_session_config_entry("session.inter_op.allow_spinning", "0")
 
         self._session = ort.InferenceSession(
             str(model_dir / "model.onnx"),
@@ -60,14 +69,27 @@ class _ONNXMiniLMEmbedder:
         show_progress_bar: bool = False,
     ):
         np = self._np
-        encoded = self._tokenizer.encode_batch(texts)
+        # Tokenize sequentially to avoid Rust Rayon thread-pool contention on 0.1 CPU.
+        encoded = [self._tokenizer.encode(text) for text in texts]
+        max_len = max(len(item.ids) for item in encoded)
 
-        input_ids = np.array([item.ids for item in encoded], dtype=np.int64)
+        input_ids = np.array(
+            [item.ids + [0] * (max_len - len(item.ids)) for item in encoded],
+            dtype=np.int64,
+        )
         attention_mask = np.array(
-            [item.attention_mask for item in encoded], dtype=np.int64
+            [
+                item.attention_mask + [0] * (max_len - len(item.attention_mask))
+                for item in encoded
+            ],
+            dtype=np.int64,
         )
         token_type_ids = np.array(
-            [item.type_ids for item in encoded], dtype=np.int64
+            [
+                item.type_ids + [0] * (max_len - len(item.type_ids))
+                for item in encoded
+            ],
+            dtype=np.int64,
         )
 
         token_embeddings = self._session.run(
